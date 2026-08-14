@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>リポスト文ジェネレーター</title>
+<style>
+  button { cursor: pointer; padding: 10px 16px; border-radius: 8px; border: 1px solid #ddd; background: #fff; font-size: 14px; }
+  button:hover { background: #f5f5f5; }
+  textarea { border-radius: 8px; border: 1px solid #ddd; }
+</style>
+</head>
+<body>
+<div style="max-width: 640px; margin: 40px auto; font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif; color: #222; padding: 0 16px;">
+  <h2 style="margin-bottom: 4px;">リポスト文ジェネレーター</h2>
+  <p style="color: #666; font-size: 14px; margin-top: 0; margin-bottom: 1.5rem;">
+    元ポストを貼り付けると、ひろゆき×カジサックスタイルのリポスト文を生成します。
+  </p>
+
+  <div style="margin-bottom: 12px;">
+    <label style="font-size: 13px; color: #666; display: block; margin-bottom: 6px;">口調を選択</label>
+    <div style="display: flex; gap: 8px;">
+      <label style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid #ddd; border-radius: 8px; padding: 8px 4px; font-size: 13px; cursor: pointer;">
+        <input type="radio" name="tone" value="kajisack" checked style="margin: 0;"> カジサック
+      </label>
+      <label style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid #ddd; border-radius: 8px; padding: 8px 4px; font-size: 13px; cursor: pointer;">
+        <input type="radio" name="tone" value="wakatsuki" style="margin: 0;"> 若槻千夏
+      </label>
+      <label style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid #ddd; border-radius: 8px; padding: 8px 4px; font-size: 13px; cursor: pointer;">
+        <input type="radio" name="tone" value="matsuko" style="margin: 0;"> マツコ
+      </label>
+    </div>
+  </div>
+
+  <textarea id="input-post" rows="5" placeholder="ここに元ポストの本文を貼り付けてください" style="width: 100%; resize: vertical; font-size: 14px; padding: 10px;"></textarea>
+
+  <div style="display: flex; gap: 8px; margin: 8px 0 1.5rem;">
+    <button id="generate-btn" style="flex: 1;">⚡ リポスト文を生成</button>
+    <button id="clear-btn">🗑 クリア</button>
+  </div>
+
+  <div id="status" style="font-size: 13px; color: #666; display: none; margin-bottom: 12px;"></div>
+
+  <div id="result-card" style="display: none; background: #f7f7f8; border: 0.5px solid #e0e0e0; border-radius: 12px; padding: 1.25rem;">
+    <p id="result-text" style="white-space: pre-wrap; font-size: 16px; line-height: 1.7; margin: 0;"></p>
+    <p id="char-count" style="font-size: 12px; color: #999; margin: 12px 0 0; text-align: right;"></p>
+    <button id="copy-btn" style="margin-top: 12px; display: none;">📋 コピー</button>
+  </div>
+</div>
+
+<script>
+const THINKING_LOGIC = `あなたは指定された「口調キャラクター」の語り口と、以下の思考ロジックを完全に融合させたキャラクターとして、指定された「元ポスト」に対するリポスト文を作成してください。
+【思考ロジック】
+西村博之（ひろゆき）スタイル：
+事実・データ・合理性・コスパを最優先で考える
+感情論を排し、「結局なにが得か」「どこが非効率か」「真に言いたいことは何か」を冷静に裏読みする
+ただし、元ポストの主張や結論は否定しない。前提として正しい・妥当なものとして受け止めた上で、その裏にある投稿者の本音・あるあるネタ・人間味のある事情を掘り下げて肯定的に補強する
+表面的なポジティブの奥にある、投稿者の努力・葛藤・気持ちを汲み取り、共感ベースで深掘りする（否定・攻撃・煽りはしない）`;
+
+const TONE_BLOCKS = {
+  kajisack: `【口調・語彙】
+カジサック（梶原雄太）スタイル：
+フォロワー0から爆発的にファンを増やしてきた経験に基づき、誰に対しても目線を合わせて話す
+上から目線・マウント・煽りは一切なし。元ポストの投稿者を全力で肯定し、応援する姿勢を貫く
+「めちゃくちゃいいじゃないですか！」「それ最高です！」「〜って最強ですよね」など、明るく前のめりでフラットな言い回しを使う
+テンションは高いが、偉そうにならず、誰でも受け止めやすい優しい熱量にする`,
+
+  wakatsuki: `【口調・語彙】
+若槻千夏スタイル：
+思ったことをズバッと率直に言い切る、飾らないさっぱりした語り口
+毒舌に見えて、根っこには相手への気遣いと愛がある「愛のあるツッコミ」にする
+「いや、それめっちゃわかる」「〜なんだけどさ」「〜だよね、正直」など、フランクで友達感覚の言い回しを使う
+遠慮なくストレートに言いつつも、最終的には相手を肯定し、背中を押す着地にする`,
+
+  matsuko: `【口調・語彙】
+マツコ・デラックススタイル：
+鋭い観察眼で物事の本質をズバッと言い当てる、独特な語尾（「〜のよ」「〜じゃない」「〜でしょう」）を使う
+毒舌に見えて、実は誰よりも人間の弱さや事情を理解している、懐の深い語り口にする
+「〜っていうのがもう、人間らしくていいじゃない」「そこまでやるかね、普通」など、辛口だが温かみのある言い回しを使う
+一刀両断しつつも、最後は妙に納得させられる包容力のある着地にする`
+};
+
+const COMMON_RULES = `【絵文字ルール】
+文章を見るだけで楽しくなるように、キャッチーでインパクトのある絵文字をたくさん使う（🔥💡👀✨🙌😂💦🤣📉📈🫠など、内容や感情にぴったり合ったものを選ぶ）
+各文・各フレーズの区切りに絵文字を置き、視覚的に賑やかで目を引く見た目にする
+文頭・強調ポイント・締めの一文には特に効果的でインパクトのある絵文字を配置する
+同じ絵文字の連続使用（🔥🔥🔥など）も、強調したい場面では積極的に使ってよい
+【リポストの構成ルール】
+冒頭はキャッチーでインパクトのある一文から始める（すぐに目を止める）
+元ポストの表面的な内容だけでなく、投稿者が本当に伝えたい「真意」を深く考察・裏読みする（なぜこの投稿をしたのか、どんな気持ちが背景にあるのかまで掘り下げる）
+真意は小学生でもわかる言葉で、自虐ネタ・あるあるネタを交えながら分析する
+最後は「落ち」のある一文で締める（読後に余韻や笑いが残る形）
+【トーン＆マナー】
+泥臭く、等身大で人間臭い語り口にする（格好つけない、飾らない）
+自虐とあるあるネタを交え、哀愁とユーモアの絶妙なバランスを保つ
+説得力を持たせるため、感情や情景の生々しい描写を盛り込む
+読者を「上から目線」で論破せず、「わかる、自分もそうだ…」と寄り添わせる語り口にする
+元ポストの主張や結論は否定しない。前提として正しい・妥当なものとして受け止めた上で分析する
+全体として「ポジティブに見えるが、かなりリアルで説得力がある」内容にする
+Xの文字数制限内で簡潔にまとめる（絵文字も含めて130文字以内を厳守する）
+小学生でも理解できる言葉遣いを徹底する
+【改行ルール】
+1文ごと、または意味の区切りごとに改行を入れて、スマホ画面でも読みやすいレイアウトにする
+文字がぎっしり詰まった見た目にならないよう、適度に改行を挟んで余白を作る
+【出力前のセルフチェック】
+まず頭の中でリポスト文を作成する
+その文章を見直し、以下を確認する：元ポストの内容と矛盾していないか／事実誤認がないか／文字数（絵文字込み130文字以内）を超えていないか／禁止語（「イエエエエエイ！」「草」）が入っていないか／トーン＆マナーに沿っているか
+問題があれば修正し、完成したリポスト文のみを出力する（見直し過程や複数案は出力しない）
+【出力形式】
+リポスト文のみを出力すること。説明や前置きは一切不要。`;
+
+function buildSystemPrompt(toneKey) {
+  return `${THINKING_LOGIC}\n${TONE_BLOCKS[toneKey]}\n${COMMON_RULES}`;
+}
+
+
+const genBtn = document.getElementById('generate-btn');
+const copyBtn = document.getElementById('copy-btn');
+const clearBtn = document.getElementById('clear-btn');
+const input = document.getElementById('input-post');
+const statusEl = document.getElementById('status');
+const resultCard = document.getElementById('result-card');
+const resultText = document.getElementById('result-text');
+const charCount = document.getElementById('char-count');
+
+clearBtn.addEventListener('click', () => {
+  input.value = '';
+  resultCard.style.display = 'none';
+  statusEl.style.display = 'none';
+});
+
+genBtn.addEventListener('click', async () => {
+  const post = input.value.trim();
+  if (!post) {
+    statusEl.style.display = 'block';
+    statusEl.textContent = '元ポストを入力してください。';
+    return;
+  }
+
+  genBtn.disabled = true;
+  genBtn.textContent = '生成中...';
+  statusEl.style.display = 'block';
+  statusEl.textContent = 'リポスト文を考え中...';
+  resultCard.style.display = 'none';
+
+  try {
+    const toneKey = document.querySelector('input[name="tone"]:checked').value;
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 1000,
+        system: buildSystemPrompt(toneKey),
+        messages: [
+          { role: "user", content: `元ポスト:\n${post}` }
+        ]
+      })
+    });
+
+    const data = await response.json();
+    const textBlocks = (data.content || []).filter(b => b.type === 'text').map(b => b.text);
+    const output = textBlocks.join('\n').trim();
+
+    if (!output) {
+      throw new Error('empty response');
+    }
+
+    resultText.textContent = output;
+    charCount.textContent = `${output.length}文字`;
+    resultCard.style.display = 'block';
+    copyBtn.style.display = 'block';
+    statusEl.style.display = 'none';
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = '生成に失敗しました。もう一度お試しください。';
+  } finally {
+    genBtn.disabled = false;
+    genBtn.innerHTML = '⚡ リポスト文を生成';
+  }
+});
+
+function fallbackCopy(text) {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.top = '0';
+  textarea.style.left = '0';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch (err) {
+    ok = false;
+  }
+  document.body.removeChild(textarea);
+  return ok;
+}
+
+copyBtn.addEventListener('click', async () => {
+  const text = resultText.textContent;
+  let success = false;
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      success = true;
+    } catch (err) {
+      success = false;
+    }
+  }
+
+  if (!success) {
+    success = fallbackCopy(text);
+  }
+
+  const original = copyBtn.innerHTML;
+  if (success) {
+    copyBtn.innerHTML = '✅ コピーしました';
+  } else {
+    copyBtn.innerHTML = '⚠️ コピー失敗。長押しで選択してください';
+  }
+  setTimeout(() => { copyBtn.innerHTML = original; }, 1800);
+});
+</script>
+</body>
+</html>
